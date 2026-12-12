@@ -1,0 +1,211 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d0a">
+<title>amin IPTV</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d0a;color:white;font-family:Arial,sans-serif}
+header{background:#101a13;padding:22px;text-align:center;border-bottom:2px solid #16c45a}
+header h1{margin:0;color:#20db68;font-size:30px}
+header p{color:#aaa;margin:8px 0 0}
+.container{padding:16px;max-width:750px;margin:auto}
+.panel{background:#111b14;padding:16px;border:1px solid #263d2c;border-radius:13px;margin-bottom:16px}
+h2{font-size:18px;color:#27d96c;margin-top:0}
+input{width:100%;padding:13px;margin:7px 0;background:#080e0a;color:white;border:1px solid #34523c;border-radius:8px;font-size:15px}
+button{border:0;border-radius:8px;padding:12px;background:#19bd57;color:white;font-weight:bold;font-size:15px;cursor:pointer}
+button:active{opacity:.7}
+.actions{display:flex;gap:8px;margin-top:10px}
+.actions button{flex:1}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;background:#26352a}
+.tabs button.active{background:#18bd56}
+#message{color:#a7e9ba;font-size:14px;margin:10px 0}
+video{width:100%;background:#000;border-radius:10px;max-height:300px}
+#channels{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.channel{background:#17231a;border:1px solid #304a36;border-radius:9px;padding:12px;cursor:pointer;min-width:0}
+.channel:hover{border-color:#20d968}
+.channel strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.channel small{color:#a1b5a5}
+#search{margin-bottom:12px}
+footer{text-align:center;padding:20px;color:#718477;font-size:12px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>AMIN IPTV</h1>
+<p>عالم الترفيه بين يديك</p>
+</header>
+
+<div class="container">
+<section class="panel">
+<h2>تسجيل الدخول</h2>
+<div class="tabs">
+<button class="active" id="m3uTab" onclick="showTab('m3u')">رابط M3U</button>
+<button id="xtreamTab" onclick="showTab('xtream')">Xtream Codes</button>
+</div>
+
+<div id="m3uForm">
+<input id="playlistUrl" placeholder="ضع رابط قائمة M3U هنا" dir="ltr">
+<button onclick="loadM3U()" style="width:100%">تحميل القنوات</button>
+</div>
+
+<div id="xtreamForm" class="hidden">
+<input id="server" placeholder="رابط السيرفر مثال http://server.com" dir="ltr">
+<input id="username" placeholder="اسم المستخدم" dir="ltr">
+<input id="password" placeholder="كلمة المرور" type="password" dir="ltr">
+<button onclick="loadXtream()" style="width:100%">تسجيل الدخول</button>
+</div>
+<div id="message">مرحباً بك في amin IPTV</div>
+</section>
+
+<section class="panel">
+<h2>مشغل القنوات</h2>
+<video id="player" controls playsinline></video>
+<p id="playing" style="color:#24d96b">اختر قناة لبدء المشاهدة</p>
+</section>
+
+<section class="panel">
+<h2>قائمة القنوات</h2>
+<input id="search" placeholder="ابحث عن قناة..." oninput="filterChannels()">
+<div id="channels">
+<p style="color:#999">سجّل الدخول لتحميل قنواتك.</p>
+</div>
+</section>
+</div>
+
+<footer>AMIN IPTV © 2026 - الإصدار 1.2</footer>
+
+<script>
+let channels=[];
+let xtreamInfo=null;
+let hls=null;
+
+function showTab(tab){
+document.getElementById('m3uForm').classList.toggle('hidden',tab!=='m3u');
+document.getElementById('xtreamForm').classList.toggle('hidden',tab!=='xtream');
+document.getElementById('m3uTab').classList.toggle('active',tab==='m3u');
+document.getElementById('xtreamTab').classList.toggle('active',tab==='xtream');
+}
+
+function message(text){
+document.getElementById('message').textContent=text;
+}
+
+async function loadM3U(){
+let url=document.getElementById('playlistUrl').value.trim();
+if(!url){message('يرجى إدخال رابط M3U');return}
+message('جاري تحميل القنوات...');
+try{
+let response=await fetch(url);
+if(!response.ok)throw Error('تعذر تحميل القائمة');
+let data=await response.text();
+if(!data.includes('#EXTM3U'))throw Error('الرابط ليس قائمة M3U صحيحة');
+channels=[];
+let lines=data.split(/\r?\n/);
+let current=null;
+for(let line of lines){
+line=line.trim();
+if(line.startsWith('#EXTINF')){
+let name=line.split(',').pop().trim()||'قناة بدون اسم';
+let logo=(line.match(/tvg-logo="([^"]*)"/)||[])[1]||'';
+let group=(line.match(/group-title="([^"]*)"/)||[])[1]||'عام';
+current={name,logo,group};
+}else if(line && !line.startsWith('#') && current){
+channels.push({...current,url:line});
+current=null;
+}
+}
+renderChannels(channels);
+message('تم تحميل '+channels.length+' قناة بنجاح');
+}catch(e){
+message('خطأ: '+e.message+' - قد يمنع السيرفر الاتصال من المتصفح');
+}
+}
+
+async function loadXtream(){
+let server=document.getElementById('server').value.trim().replace(/\/+$/,'');
+let username=document.getElementById('username').value.trim();
+let password=document.getElementById('password').value.trim();
+if(!server||!username||!password){
+message('يرجى ملء جميع البيانات');
+return;
+}
+message('جاري الاتصال بالسيرفر...');
+try{
+let api=server+'/player_api.php?username='+encodeURIComponent(username)+'&password='+encodeURIComponent(password);
+let response=await fetch(api);
+if(!response.ok)throw Error('تعذر الاتصال بالسيرفر');
+let info=await response.json();
+if(!info.user_info || info.user_info.auth!=1)throw Error('بيانات الدخول غير صحيحة');
+xtreamInfo={server,username,password};
+let streamResponse=await fetch(api+'&action=get_live_streams');
+if(!streamResponse.ok)throw Error('تعذر تحميل القنوات');
+let streams=await streamResponse.json();
+channels=streams.map(c=>({
+name:c.name||'قناة',
+logo:c.stream_icon||'',
+group:c.category_name||'قنوات مباشرة',
+url:server+'/live/'+encodeURIComponent(username)+'/'+encodeURIComponent(password)+'/'+c.stream_id+'.m3u8'
+}));
+renderChannels(channels);
+message('تم تسجيل الدخول وتحميل '+channels.length+' قناة');
+}catch(e){
+message('خطأ: '+e.message+' - تحقق من بياناتك ودعم السيرفر للاتصال');
+}
+}
+
+function renderChannels(list){
+let area=document.getElementById('channels');
+area.innerHTML='';
+if(!list.length){
+area.innerHTML='<p>لا توجد قنوات.</p>';
+return;
+}
+list.forEach(c=>{
+let item=document.createElement('div');
+item.className='channel';
+let title=document.createElement('strong');
+title.textContent=c.name;
+let group=document.createElement('small');
+group.textContent=c.group||'قناة';
+item.appendChild(title);
+item.appendChild(group);
+item.onclick=()=>playChannel(c);
+area.appendChild(item);
+});
+}
+
+function filterChannels(){
+let q=document.getElementById('search').value.toLowerCase();
+renderChannels(channels.filter(c=>c.name.toLowerCase().includes(q)||c.group.toLowerCase().includes(q)));
+}
+
+function playChannel(channel){
+let video=document.getElementById('player');
+document.getElementById('playing').textContent='يتم تشغيل: '+channel.name;
+if(hls){hls.destroy();hls=null;}
+video.pause();
+video.removeAttribute('src');
+video.load();
+if(channel.url.includes('.m3u8') && Hls.isSupported()){
+hls=new Hls();
+hls.loadSource(channel.url);
+hls.attachMedia(video);
+hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+}else if(video.canPlayType('application/vnd.apple.mpegurl')){
+video.src=channel.url;
+video.play().catch(()=>{});
+}else{
+video.src=channel.url;
+video.play().catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
